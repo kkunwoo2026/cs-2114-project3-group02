@@ -39,22 +39,18 @@ public class ControllerMain {
     private final HokieHoldStorage storage;
     
     /**
-     * Saves both waiting lines while preserving their current order.
+     * Saves waiting queue entries and outstanding room offers.
      *
      * @throws IOException if the save file cannot be written
      */
     public void saveWaitingLists() throws IOException {
-        List<String> records = new ArrayList<String>();
-
-        saveQueueRecords(studyRoomQueue, STUDY, records);
-        saveQueueRecords(meetingRoomQueue, MEETING, records);
-
+        List<String> records = saveQueueRecords();
         storage.save(records);
     }
 
     /**
-     * Loads students from the save file into their waiting lines.
-     * Invalid records are skipped.
+     * Loads waiting queue entries and outstanding room offers from storage.
+     * Invalid records are skipped rather than crashing the application.
      *
      * @throws IOException if the save file cannot be read
      */
@@ -63,85 +59,113 @@ public class ControllerMain {
 
         for (String record : records) {
             try {
-                String[] fields = record.split("\\|", -1);
+                String[] parts = record.split("\\|", -1);
 
-                if (fields.length != 4) {
+                if (parts.length != 5) {
                     continue;
                 }
 
-                String pid = decodeField(fields[0]);
-                String name = decodeField(fields[1]);
-                String category = normalizeCategory(
-                    decodeField(fields[2]));
-                int groupSize = Integer.parseInt(fields[3]);
-
-                validateGroupSize(category, groupSize);
+                String recordType = parts[0];
+                String pid = parts[1];
+                String name = parts[2];
+                String category = normalizeCategory(parts[3]);
 
                 User user = new User(pid, name);
+
                 view.rememberUser(user);
 
-                if (!isUserInSystem(user)) {
-                    getQueue(category).enqueue(user);
-                    requestedGroupSizes.put(user, groupSize);
+                if ("Q".equals(recordType)) {
+                    int groupSize = Integer.parseInt(parts[4]);
+
+                    validateGroupSize(category, groupSize);
+
+                    if (!isUserInSystem(user)) {
+                        getQueue(category).enqueue(user);
+                        requestedGroupSizes.put(user, groupSize);
+                    }
+                }
+                else if ("O".equals(recordType)) {
+                    String roomNumber = parts[4];
+
+                    if (!isUserInSystem(user)) {
+                        Room offeredRoom = null;
+
+                        for (Room room : rooms) {
+                            if (room.getRoomNumber().equals(roomNumber)) {
+                                offeredRoom = room;
+                                break;
+                            }
+                        }
+
+                        if (offeredRoom != null
+                            && offeredRoom.isAvailable()) {
+                            offeredRoom.offerTo(user);
+                        }
+                    }
                 }
             }
-            catch (IllegalArgumentException exception) {
-                // Skip malformed records instead of crashing.
+            catch (IllegalArgumentException
+                | IllegalStateException e) {
+                // Skip malformed or invalid records.
             }
         }
 
+        // Fill any remaining available rooms from the waiting queues.
         offerAvailableRooms();
+
         refreshView();
     }
 
     /**
-     * Copies a queue's records without changing its original order.
+     * Creates save records for students in both waiting queues and students
+     * who currently have room offers.
      *
-     * @param queue queue being saved
-     * @param category queue category
-     * @param records destination for saved records
+     * @return a list of records to write to the save file
      */
-    private void saveQueueRecords(
-        WaitingList queue, String category, List<String> records) {
+    private List<String> saveQueueRecords() {
+        List<String> records = new ArrayList<String>();
 
-        int originalSize = queue.size();
+        // Save students still waiting in the Study queue.
+        int studyCount = studyRoomQueue.size();
 
-        for (int i = 0; i < originalSize; i++) {
-            User user = queue.dequeue();
-            Integer groupSize = requestedGroupSizes.get(user);
+        for (int i = 0; i < studyCount; i++) {
+            User user = studyRoomQueue.dequeue();
 
-            if (groupSize != null) {
-                records.add(encodeField(user.getHokiePID()) + "|"
-                    + encodeField(user.getName()) + "|"
-                    + encodeField(category) + "|"
-                    + groupSize);
-            }
+            records.add("Q|" + user.getHokiePID()
+                + "|" + user.getName()
+                + "|Study|" + requestedGroupSizes.get(user));
 
-            queue.enqueue(user);
+            studyRoomQueue.enqueue(user);
         }
-    }
 
-    /**
-     * Encodes text so names and IDs cannot break the record format.
-     *
-     * @param value text to encode
-     * @return encoded text
-     */
-    private String encodeField(String value) {
-        return Base64.getEncoder().encodeToString(
-            value.getBytes(StandardCharsets.UTF_8));
-    }
+        // Save students still waiting in the Meeting queue.
+        int meetingCount = meetingRoomQueue.size();
 
-    /**
-     * Decodes a saved text field.
-     *
-     * @param value encoded text
-     * @return decoded text
-     */
-    private String decodeField(String value) {
-        byte[] decoded = Base64.getDecoder().decode(value);
-        return new String(decoded, StandardCharsets.UTF_8);
+        for (int i = 0; i < meetingCount; i++) {
+            User user = meetingRoomQueue.dequeue();
+
+            records.add("Q|" + user.getHokiePID()
+                + "|" + user.getName()
+                + "|Meeting|" + requestedGroupSizes.get(user));
+
+            meetingRoomQueue.enqueue(user);
+        }
+
+        // Save students who have been offered rooms.
+        for (Room room : rooms) {
+            User offeredUser = room.getOfferedTo();
+
+            if (offeredUser != null) {
+                records.add("O|" + offeredUser.getHokiePID()
+                    + "|" + offeredUser.getName()
+                    + "|" + room.getCategory()
+                    + "|" + room.getRoomNumber());
+            }
+        }
+
+        return records;
     }
+    
 
     /**
      * Creates a controller using the supplied rooms and view.
