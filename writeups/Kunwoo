@@ -1,3 +1,5 @@
+# HokieHold – Individual Reflection
+
 ## 1. What changed from our original specification and why?
 
 Initially, we designed the queue around a simple FIFO structure. However, during implementation, we realized that users could request rooms for different group sizes, and not every available room could accommodate every group. Therefore, we added group-size tracking and modified the process of selecting the next person in line. Instead of always selecting the first person, the controller searches for the first eligible user while preserving the relative order of the remaining users.
