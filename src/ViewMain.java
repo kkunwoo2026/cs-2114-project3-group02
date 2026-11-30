@@ -74,7 +74,7 @@ public class ViewMain {
                         break;
 
                     case "6":
-                        controller.refreshView();
+                        DashboardGUI.open(controller);
                         break;
 
                     case "7":
