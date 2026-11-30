@@ -21,6 +21,7 @@ The application uses a Model-View-Controller (MVC) design to separate data manag
 - Search for available rooms.
 - Handle invalid input without crashing.
 - Save and restore waiting-list entries and outstanding room offers between program runs.
+- GUI that shows the current room availability and waiting list queues. 
 
 ## Project Structure
 
@@ -32,6 +33,7 @@ The application uses a Model-View-Controller (MVC) design to separate data manag
 | `ControllerMain.java` | Coordinates the model, manages application logic, and handles room matching, queues, and persistence. |
 | `ViewMain.java` | Handles console menus, user input, and displaying information. |
 | `HokieHoldStorage.java` | Handles reading and writing saved waiting-list data. |
+| `DashBoardGUI.java` | Shows the GUI of the current room availability and waiting list queues. |
 
 ## Model-View-Controller Design
 
@@ -95,6 +97,7 @@ The following table identifies each team member's contributions to the implement
 | Matthew | `RoomTest.java` | Developed JUnit tests for room functionality. |
 | Kunwoo | `User.java` | Implemented student information and user identification. |
 | Kunwoo | `UserTest.java` | Developed JUnit tests for user functionality. |
+| Kunwoo | `DashboardGUI.java` | Developed GUI of the dashboard for user interface. |
 | Entire Team | Integration | Collaborated on integrating components, reviewing functionality, and testing the complete application. |
 
 ## GenAI Usage
@@ -106,7 +109,7 @@ Generative AI was used as a development aid during the project. Team members rev
 | Zachary |Did not use AI since D4 |
 | Robert | Did not use GenAI during the creation of the build. |
 | Matthew | Used GenAI to help with design planning and handling invalid inputs. |
-| Kunwoo | Did not use GenAI during the creation of the UserTest class and testing. |
+| Kunwoo | Used GenAI to help design the initial structure for the GUI. |
 
 All team members are responsible for understanding their contributions and being able to explain their implementation and design decisions during the final presentation.
 
