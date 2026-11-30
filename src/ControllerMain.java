@@ -49,8 +49,8 @@ public class ControllerMain {
     }
 
     /**
-     * Loads waiting queue entries and outstanding room offers from storage.
-     * Invalid records are skipped rather than crashing the application.
+     * Loads waiting queue entries, outstanding room offers, and active
+     * room reservations from storage.
      *
      * @throws IOException if the save file cannot be read
      */
@@ -71,12 +71,10 @@ public class ControllerMain {
                 String category = normalizeCategory(parts[3]);
 
                 User user = new User(pid, name);
-
                 view.rememberUser(user);
 
                 if ("Q".equals(recordType)) {
                     int groupSize = Integer.parseInt(parts[4]);
-
                     validateGroupSize(category, groupSize);
 
                     if (!isUserInSystem(user)) {
@@ -84,22 +82,30 @@ public class ControllerMain {
                         requestedGroupSizes.put(user, groupSize);
                     }
                 }
-                else if ("O".equals(recordType)) {
+                else if ("O".equals(recordType)
+                    || "R".equals(recordType)) {
+
                     String roomNumber = parts[4];
+                    Room savedRoom = null;
 
-                    if (!isUserInSystem(user)) {
-                        Room offeredRoom = null;
-
-                        for (Room room : rooms) {
-                            if (room.getRoomNumber().equals(roomNumber)) {
-                                offeredRoom = room;
-                                break;
-                            }
+                    // Find the room associated with this record.
+                    for (Room room : rooms) {
+                        if (room.getRoomNumber().equals(roomNumber)
+                            && categoryMatches(room.getCategory(), category)) {
+                            savedRoom = room;
+                            break;
                         }
+                    }
 
-                        if (offeredRoom != null
-                            && offeredRoom.isAvailable()) {
-                            offeredRoom.offerTo(user);
+                    if (savedRoom != null
+                        && savedRoom.isAvailable()
+                        && !isUserInSystem(user)) {
+
+                        if ("O".equals(recordType)) {
+                            savedRoom.offerTo(user);
+                        }
+                        else {
+                            savedRoom.reserve(user);
                         }
                     }
                 }
@@ -110,22 +116,22 @@ public class ControllerMain {
             }
         }
 
-        // Fill any remaining available rooms from the waiting queues.
+        // Offer remaining available rooms to eligible waiting students.
         offerAvailableRooms();
 
         refreshView();
     }
 
     /**
-     * Creates save records for students in both waiting queues and students
-     * who currently have room offers.
+     * Creates save records for students in waiting queues, students with
+     * outstanding room offers, and students currently using rooms.
      *
      * @return a list of records to write to the save file
      */
     private List<String> saveQueueRecords() {
         List<String> records = new ArrayList<String>();
 
-        // Save students still waiting in the Study queue.
+        // Save students in the Study queue.
         int studyCount = studyRoomQueue.size();
 
         for (int i = 0; i < studyCount; i++) {
@@ -138,7 +144,7 @@ public class ControllerMain {
             studyRoomQueue.enqueue(user);
         }
 
-        // Save students still waiting in the Meeting queue.
+        // Save students in the Meeting queue.
         int meetingCount = meetingRoomQueue.size();
 
         for (int i = 0; i < meetingCount; i++) {
@@ -158,6 +164,18 @@ public class ControllerMain {
             if (offeredUser != null) {
                 records.add("O|" + offeredUser.getHokiePID()
                     + "|" + offeredUser.getName()
+                    + "|" + room.getCategory()
+                    + "|" + room.getRoomNumber());
+            }
+        }
+
+        // Save students currently using rooms.
+        for (Room room : rooms) {
+            User reservedUser = room.getReservedBy();
+
+            if (reservedUser != null) {
+                records.add("R|" + reservedUser.getHokiePID()
+                    + "|" + reservedUser.getName()
                     + "|" + room.getCategory()
                     + "|" + room.getRoomNumber());
             }
